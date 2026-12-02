@@ -31,4 +31,4 @@ def test_reference_ensemble(size, length, name):
     assert model.T == 3.16 and model.J == 1 and model.seed == 2026
     if length == 10:
         assert model.RBM is not None
-        assert model.RBM.model.sample(3).shape == (3, length**2)
+        assert model.RBM.sample(3).shape == (3, length**2)

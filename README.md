@@ -14,10 +14,10 @@ model.generate_ensemble(100)
 print(model.energies.mean(), model.magnetization.mean())
 
 model.generate_rbm()
-samples = model.RBM.model.sample(10, n_gibbs=20).reshape(10, 16, 16)
+samples = model.RBM.sample(10, n_gibbs=20).reshape(10, 16, 16)
 ```
 
-`generate_vae()` and `generate_gan()` fit the other networks. Each estimator scores individual configurations and samples flattened arrays of spins in {-1, +1}. The network wrapper selects the highest mean validation score on a seeded 60/20/20 training, validation and test split.
+`generate_vae()` and `generate_gan()` fit the other networks. Each one fits the whole ensemble, keyword arguments go to the network's constructor (for example `model.generate_rbm(n_components=64, n_iter=200, k=5)`), and the fitted network is stored as `model.RBM`, `model.VAE` or `model.GAN`. Every network has `sample(n)`, which returns flattened arrays of spins in {-1, +1}, and `train_loss`, one value per epoch. The RBM and VAE also have `score_samples(data)`, a per-configuration log pseudo-likelihood or ELBO that can be compared across fits, for example on held-out data. The GAN has `critic_values(data)` instead, whose scale differs from fit to fit.
 
 ## Hamiltonian and sampling
 

@@ -97,8 +97,12 @@ class GAN(nn.Module):
         return self
 
     @torch.no_grad()
-    def score_samples(self, data: np.ndarray) -> np.ndarray:
-        """Critic value per configuration (higher scores favor real data)."""
+    def critic_values(self, data: np.ndarray) -> np.ndarray:
+        """Critic value per configuration; higher means more like the training data.
+
+        The scale is arbitrary per fit, so values from different GANs are not
+        comparable.
+        """
         return self.critic(spin_tensor(data)).squeeze(1).numpy()
 
     @torch.no_grad()

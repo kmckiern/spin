@@ -65,7 +65,7 @@ def plot_rbm(model: "Model") -> None:
     """Plot the fitted RBM's hidden-by-visible weight matrix."""
     if model.RBM is None:
         raise ValueError("must first fit the RBM")
-    weights = model.RBM.model.weight.numpy()
+    weights = model.RBM.weight.numpy()
     fig, ax = plt.subplots()
     limit = np.max(np.abs(weights))
     sns.heatmap(weights, cmap="coolwarm", vmin=-limit, vmax=limit, ax=ax)
@@ -88,7 +88,7 @@ def plot_train(model: "Model", n_type: str = "VAE") -> None:
     network = getattr(model, n_type)
     if network is None:
         raise ValueError(f"must first fit the {n_type}")
-    trained = network.model
+    trained = network
     fig, ax = plt.subplots()
     ax.plot(
         range(1, len(trained.train_loss) + 1),

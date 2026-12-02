@@ -4,7 +4,6 @@ import torch
 
 from spin.model import Model
 from spin.networks.gan import GAN
-from spin.networks.network import Network
 from spin.networks.rbm import RBM
 from spin.networks.vae import VAE
 
@@ -16,19 +15,26 @@ def ensemble():
     return model.ensemble
 
 
-@pytest.mark.parametrize("estimator, rate", [(RBM, 0.03), (VAE, 0.03), (GAN, 0.001)])
-def test_seeded_training(ensemble, estimator, rate):
+@pytest.mark.parametrize(
+    "estimator, rate, score",
+    [
+        (RBM, 0.03, "score_samples"),
+        (VAE, 0.03, "score_samples"),
+        (GAN, 0.001, "critic_values"),
+    ],
+)
+def test_seeded_training(ensemble, estimator, rate, score):
     options = dict(n_components=4, batch_size=16, learning_rate=rate, seed=8)
     baseline = estimator(n_iter=0, **options).fit(ensemble)
     global_state = torch.get_rng_state().clone()
     first, second = (estimator(n_iter=20, **options).fit(ensemble) for _ in range(2))
-    scores = first.score_samples(ensemble)
+    scores = getattr(first, score)(ensemble)
     assert scores.shape == (len(ensemble),)
-    assert scores.mean() > baseline.score_samples(ensemble).mean()
+    assert scores.mean() > getattr(baseline, score)(ensemble).mean()
     assert first.train_loss[-1] < first.train_loss[0]
     assert len(first.train_loss) == 20
     np.testing.assert_array_equal(first.train_loss, second.train_loss)
-    np.testing.assert_array_equal(scores, second.score_samples(ensemble))
+    np.testing.assert_array_equal(scores, getattr(second, score)(ensemble))
     samples = first.sample(12)
     assert samples.shape == (12, 16)
     assert np.isin(samples, [-1, 1]).all()
@@ -43,20 +49,14 @@ def test_rbm_gibbs_steps(ensemble):
     )
 
 
-def test_network_split_and_selection(ensemble):
-    rates = [0.001, 0.08]
-    search = Network(ensemble, RBM, learning_rate=rates, n_epochs=[5], seed=12)
-    search.fit()
-    assert search.train.shape == (60, 16)
-    assert search.test.shape == search.valid.shape == (20, 16)
-    scores = []
-    for rate in rates:
-        candidate = Network(ensemble, RBM, learning_rate=[rate], n_epochs=[5], seed=12)
-        np.testing.assert_array_equal(candidate.train, search.train)
-        candidate.fit()
-        scores.append(candidate.scores["valid"])
-    assert scores[0] != scores[1]
-    assert search.scores["valid"] == max(scores)
+def test_generate_passes_options_and_uses_whole_ensemble(ensemble):
+    model = Model(seed=7)
+    model.ensemble = ensemble
+    model.generate_rbm(n_components=3, n_iter=2, k=2)
+    assert model.RBM is not None
+    assert model.RBM.weight.shape == (3, 16)
+    assert model.RBM.k == 2
+    assert len(model.RBM.train_loss) == 2
 
 
 def test_model_networks_survive_reload(ensemble, tmp_path):
@@ -73,9 +73,7 @@ def test_model_networks_survive_reload(ensemble, tmp_path):
         (model.GAN, loaded.GAN),
     ):
         assert original is not None and restored is not None
-        np.testing.assert_array_equal(
-            original.model.sample(4), restored.model.sample(4)
-        )
+        np.testing.assert_array_equal(original.sample(4), restored.sample(4))
 
 
 def test_gradient_penalty_uses_per_sample_norm():

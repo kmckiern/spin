@@ -1,11 +1,11 @@
 import os
 import pickle
+from typing import Any
 
 import numpy as np
 
 from spin.ensemble import run_mcmc
 from spin.networks.gan import GAN
-from spin.networks.network import Network
 from spin.networks.rbm import RBM
 from spin.networks.vae import VAE
 from spin.operators import measure_magnetization
@@ -37,9 +37,9 @@ class Model:
 
         self.save_path = save_path
 
-        self.RBM: Network[RBM] | None = None
-        self.VAE: Network[VAE] | None = None
-        self.GAN: Network[GAN] | None = None
+        self.RBM: RBM | None = None
+        self.VAE: VAE | None = None
+        self.GAN: GAN | None = None
 
         if model_file is not None:
             self.load_model(model_file)
@@ -78,31 +78,22 @@ class Model:
         self.configuration = self.ensemble[-1].copy()
         self.magnetization = np.array([measure_magnetization(s) for s in self.ensemble])
 
-    def generate_rbm(self) -> None:
+    def _require_ensemble(self) -> np.ndarray:
         if not hasattr(self, "ensemble"):
             raise ValueError("must first load or generate ensemble")
+        return self.ensemble
 
-        rbm = Network(self.ensemble, RBM, seed=self.seed)
-        rbm.fit()
+    def generate_rbm(self, **options: Any) -> None:
+        """Fit an RBM to the whole ensemble; options go to the RBM constructor."""
+        self.RBM = RBM(**{"seed": self.seed, **options}).fit(self._require_ensemble())
 
-        self.RBM = rbm
+    def generate_vae(self, **options: Any) -> None:
+        """Fit a VAE to the whole ensemble; options go to the VAE constructor."""
+        self.VAE = VAE(**{"seed": self.seed, **options}).fit(self._require_ensemble())
 
-    def generate_vae(self) -> None:
-        if not hasattr(self, "ensemble"):
-            raise ValueError("must first load or generate ensemble")
-
-        vae = Network(self.ensemble, VAE, seed=self.seed)
-        vae.fit()
-
-        self.VAE = vae
-
-    def generate_gan(self) -> None:
-        if not hasattr(self, "ensemble"):
-            raise ValueError("must first load or generate ensemble")
-
-        gan = Network(self.ensemble, GAN, seed=self.seed)
-        gan.fit()
-        self.GAN = gan
+    def generate_gan(self, **options: Any) -> None:
+        """Fit a GAN to the whole ensemble; options go to the GAN constructor."""
+        self.GAN = GAN(**{"seed": self.seed, **options}).fit(self._require_ensemble())
 
     def save_model(self, name: str | os.PathLike[str] = "model.pkl") -> None:
         if not os.path.exists(self.save_path):
