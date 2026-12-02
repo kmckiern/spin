@@ -34,7 +34,7 @@ def test_rbm_fit():
 def test_rbm_from_model():
     model = Model(geometry=(4, 4), T=3)
     model.random_configuration()
-    model.generate_ensemble(50, autocorrelation_threshold=0.5)
+    model.generate_ensemble(50)
 
     model.generate_rbm()
 

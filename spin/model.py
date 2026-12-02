@@ -1,6 +1,5 @@
 import os
 import pickle
-from typing import cast
 
 import numpy as np
 from sklearn.neural_network import BernoulliRBM
@@ -21,28 +20,31 @@ class Model:
         self,
         J: float = 1,
         T: float = 1,
-        geometry: tuple[int, ...] = (1,),
+        geometry: tuple[int, ...] = (16,),
         configuration: np.ndarray | None = None,
         save_path: str | os.PathLike[str] = ".",
         model_file: str | os.PathLike[str] | None = None,
+        seed: int | None = None,
     ) -> None:
+        self.seed = seed
+        self.rng = np.random.default_rng(seed)
         self.J = J
         self.T = T
 
-        self.geometry = geometry
+        self.geometry = configuration.shape if configuration is not None else geometry
         self.configuration = configuration
 
         self.save_path = save_path
 
-        if model_file is not None:
-            self.load_model(model_file)
-
         self.RBM: Network | None = None
         self.VAE: Network | None = None
 
+        if model_file is not None:
+            self.load_model(model_file)
+
     def random_configuration(self) -> None:
         """Distribute particles according to random configuration"""
-        configuration = np.random.choice([-1, 1], size=self.geometry)
+        configuration = self.rng.choice([-1, 1], size=self.geometry)
         self.configuration = configuration
 
     def uniform_configuration(self) -> None:
@@ -53,29 +55,24 @@ class Model:
     def generate_ensemble(
         self,
         ensemble_size: int,
-        eq: bool = True,
-        autocorrelation_threshold: float = 0.1,
+        burn_in: int = 256,
+        pilot_sweeps: int = 128,
     ) -> None:
-        """Equilibrate configuration to T and run MCMC until ensemble_size is reached"""
+        """Generate configurations after burn-in and energy-based thinning in sweeps."""
         if self.configuration is None:
             self.random_configuration()
-
-        configuration = cast(np.ndarray, self.configuration)
-        if eq:
-            configuration = self.configuration = run_mcmc(self.J, self.T, configuration)
-
+        assert self.configuration is not None
         self.ensemble, self.energies = run_mcmc(
             self.J,
             self.T,
-            configuration,
-            desired_samples=ensemble_size,
-            autocorrelation_threshold=autocorrelation_threshold,
+            self.configuration,
+            ensemble_size,
+            self.rng,
+            burn_in=burn_in,
+            pilot_sweeps=pilot_sweeps,
         )
-
-        magnetization = []
-        for configuration in self.ensemble:
-            magnetization.append(measure_magnetization(configuration))
-        self.magnetization = np.array(magnetization)
+        self.configuration = self.ensemble[-1].copy()
+        self.magnetization = np.array([measure_magnetization(s) for s in self.ensemble])
 
     def generate_rbm(self) -> None:
         if not hasattr(self, "ensemble"):

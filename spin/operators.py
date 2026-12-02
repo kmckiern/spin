@@ -1,47 +1,33 @@
-from typing import cast
-
 import numpy as np
-from scipy.ndimage import convolve  # type: ignore[import-untyped]
 
 
 def adj_kernel(configuration: np.ndarray) -> np.ndarray:
-    """Creates adjacency kernel for arbitrary dimensional array"""
-    # ensure each dimension is gt 2
-    for dim_length in configuration.shape:
-        assert dim_length > 2
-
-    # create kernel of correct shape
-    kernel = np.ones(configuration.shape)
-    kernel = kernel[tuple(slice(0, 3) for i in kernel.shape)]
-
-    # zero non adjacent / center
-    if kernel.ndim > 1:
-        non_adj = kernel[tuple(slice(None, None, j - 1) for j in kernel.shape)]
-        non_adj *= 0
-    center = kernel[tuple(slice(j - 2, j - 1, j) for j in kernel.shape)]
-    center *= 0
+    """Nearest-neighbor stencil with two neighbors along each axis."""
+    if not configuration.ndim or min(configuration.shape) < 3:
+        raise ValueError("each lattice length must be at least 3")
+    kernel = np.zeros((3,) * configuration.ndim, dtype=int)
+    for axis in range(kernel.ndim):
+        site = [1] * kernel.ndim
+        for offset in (0, 2):
+            site[axis] = offset
+            kernel[tuple(site)] = 1
     return kernel
 
 
 def measure_energy(J: float, configuration: np.ndarray) -> float:
-    """Evaluate hamiltonian via normalized convolution with kernel"""
-    kernel = adj_kernel(configuration)
-    c = convolve(configuration, kernel, mode="wrap")
-    energy = -1.0 * J * np.sum(c * configuration) / np.sum(kernel)
-    return energy / configuration.size
+    """Periodic nearest-neighbor Hamiltonian per spin, counting each bond once."""
+    if not configuration.ndim or min(configuration.shape) < 3:
+        raise ValueError("each lattice length must be at least 3")
+    bonds = sum(
+        (configuration * np.roll(configuration, -1, axis)).sum()
+        for axis in range(configuration.ndim)
+    )
+    return float(-J * bonds / configuration.size)
 
 
 def measure_magnetization(configuration: np.ndarray) -> float:
-    """Given by normalized sum over all spin values"""
-    for d in range(configuration.ndim):
-        if d == 0:
-            mag = configuration.sum(-1)
-        else:
-            mag = mag.sum(-1)
-    mag = np.abs(mag)
-
-    # All lattice axes have been summed, leaving a scalar.
-    return cast(float, mag / configuration.size)
+    """Absolute magnetization per spin."""
+    return float(abs(configuration.mean()))
 
 
 def measure_heat_capacity(

@@ -35,11 +35,14 @@ def test_measure_energy(J=1):
     u_config = uniform_config()
     r_config = random_config()
 
-    expected_u_energy = -9.0 / u_config.size
+    assert measure_energy(J, np.ones(8)) == -J  # Eight aligned bonds on a ring.
+    expected_u_energy = -18.0 / u_config.size
+    # All 18 bonds of the 3x3 torus are aligned.
     queried_u_energy = measure_energy(J, u_config)
     assert queried_u_energy == expected_u_energy
 
-    expected_r_energy = -4.0 / r_config.size
+    # The 4x4 torus has 20 aligned and 12 antiparallel bonds.
+    expected_r_energy = -8.0 / r_config.size
     queried_r_energy = measure_energy(J, r_config)
     assert queried_r_energy == expected_r_energy
 
