@@ -1,104 +1,77 @@
-import itertools
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
+from itertools import product
 from typing import Protocol
 
 import numpy as np
-from sklearn.base import BaseEstimator
-from sklearn.model_selection import train_test_split
 
 
 class _Estimator(Protocol):
+    train_loss: list[float]
+
     def fit(self, data: np.ndarray, /) -> object: ...
-    def score_samples(self, data: np.ndarray, /) -> np.ndarray | list[float]: ...
+    def score_samples(self, data: np.ndarray, /) -> np.ndarray: ...
+    def sample(self, n: int, /) -> np.ndarray: ...
 
 
-class Network(BaseEstimator):
+class Network[M: _Estimator]:
+    """Fit on a seeded split and retain the highest mean validation score."""
+
     def __init__(
         self,
         data: np.ndarray,
-        model_class: Callable[..., _Estimator],
+        model_class: Callable[..., M],
         n_hidden: int | None = None,
-        batch_size: Sequence[int] | None = None,
-        learning_rate: Sequence[float] | None = None,
-        n_epochs: Sequence[int] | None = None,
+        batch_size: Sequence[int] = (64,),
+        learning_rate: Sequence[float] = (0.001,),
+        n_epochs: Sequence[int] = (100,),
         train_percent: float = 0.6,
         verbose: bool = False,
+        seed: int | None = None,
     ) -> None:
-
-        # avoid mutable defaults
-        if batch_size is None:
-            batch_size = [64]
-        if learning_rate is None:
-            learning_rate = [0.001]
-        if n_epochs is None:
-            n_epochs = [100]
-
-        # reshape data
-        if data.ndim == 3:
-            n_samples, n_row, n_col = data.shape
-            self.n_visible = n_row * n_col
-            data = data.reshape(n_samples, self.n_visible)
-        elif data.ndim == 2:
-            self.n_visible = data.shape[1]
-
-        # split data
-        self.train, test_valid = train_test_split(data, train_size=train_percent)
-        self.test, self.valid = train_test_split(test_valid, train_size=0.5)
-
-        # learning parameters
-        self.hyperparameters: dict[str, Sequence[float]] = {
-            "learning_rate": learning_rate,
-            "batch_size": batch_size,
-            "n_iter": n_epochs,
-        }
-        if (len(learning_rate) > 1) or (len(batch_size) > 1) or (len(n_epochs) > 1):
-            self.optimize = True
-        else:
-            self.optimize = False
-
-        if n_hidden is None:
-            self.n_hidden = int(self.n_visible * 0.5)
-        else:
-            self.n_hidden = n_hidden
+        if data.ndim < 2 or data.size == 0:
+            raise ValueError("expected an ensemble of configurations")
+        data = data.reshape(len(data), -1)
+        self.n_visible = data.shape[1]
+        self.n_hidden = max(1, self.n_visible // 2) if n_hidden is None else n_hidden
+        n_train = int(train_percent * len(data))
+        n_test = (len(data) - n_train) // 2
+        if n_train < 1 or n_test < 1:
+            raise ValueError("each of the three splits needs at least one sample")
+        indices = np.random.default_rng(seed).permutation(len(data))
+        self.train, self.test, self.valid = np.split(
+            data[indices], [n_train, n_train + n_test]
+        )
 
         self.model_class = model_class
-
-        # extra
+        self.batch_size = batch_size
+        self.learning_rate = learning_rate
+        self.n_epochs = n_epochs
         self.verbose = verbose
+        self.seed = seed
 
-    def _fit(self, sub_dict: dict[str, float]) -> tuple[dict[str, float], _Estimator]:
+    def _fit(self, batch: int, rate: float, epochs: int) -> tuple[dict[str, float], M]:
         model = self.model_class(
-            n_components=self.n_hidden, verbose=self.verbose, **sub_dict
+            n_components=self.n_hidden,
+            batch_size=batch,
+            learning_rate=rate,
+            n_iter=epochs,
+            verbose=self.verbose,
+            seed=self.seed,
         )
         model.fit(self.train)
-
-        scores = {}
-        scores["train"] = np.sum(model.score_samples(self.train))
-        scores["valid"] = np.sum(model.score_samples(self.valid))
-        scores["test"] = np.sum(model.score_samples(self.test))
-
+        scores = {
+            name: float(model.score_samples(split).mean())
+            for name, split in (
+                ("train", self.train),
+                ("valid", self.valid),
+                ("test", self.test),
+            )
+        }
         return scores, model
 
-    def _optimize_hyperparameters(
-        self, hyper_ps: Sequence[str], combs: Iterable[tuple[float, ...]]
-    ) -> None:
-        hyper_scores = {}
-        for c in combs:
-            sub_dict = dict(zip(hyper_ps, c, strict=True))
-            scores, model = self._fit(sub_dict)
-            hyper_scores[scores["valid"]] = (scores, model)
-
-        best_score = min(hyper_scores.keys())
-        self.scores, self.model = hyper_scores[best_score]
-
     def fit(self) -> None:
-        hyper_ps = sorted(self.hyperparameters)
-        combs = list(
-            itertools.product(*(self.hyperparameters[name] for name in hyper_ps))
+        candidates = product(self.batch_size, self.learning_rate, self.n_epochs)
+        self.scores, self.model = max(
+            (self._fit(*params) for params in candidates),
+            key=lambda result: result[0]["valid"],
         )
-
-        if self.optimize:
-            self._optimize_hyperparameters(hyper_ps, combs)
-        else:
-            sub_dict = dict(zip(hyper_ps, combs[0], strict=True))
-            self.scores, self.model = self._fit(sub_dict)

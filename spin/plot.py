@@ -9,7 +9,6 @@ import seaborn as sns
 
 if TYPE_CHECKING:
     from spin.model import Model
-    from spin.networks.network import Network
 
 
 class _TrainLog(TypedDict):
@@ -85,13 +84,15 @@ def plot_ensemble(model: Model) -> None:
 def plot_rbm(model: Model) -> None:
     """Plot RBM output"""
 
-    network = cast("Network", model.RBM)
-    rbm = network.rbm
+    network = model.RBM
+    if network is None:
+        raise ValueError("must first fit the RBM")
+    rbm = network.model
     n_v = network.n_visible
     n_h = network.n_hidden
 
     f, ax = plt.subplots()
-    sns.heatmap(rbm.components_, cmap="coolwarm", ax=ax)
+    sns.heatmap(rbm.weight.numpy(), cmap="coolwarm", ax=ax)
 
     ax.set_xlabel("visible")
     ax.set_ylabel("hidden")

@@ -2,10 +2,10 @@ import os
 import pickle
 
 import numpy as np
-from sklearn.neural_network import BernoulliRBM
 
 from spin.ensemble import run_mcmc
 from spin.networks.network import Network
+from spin.networks.rbm import RBM
 from spin.networks.vae import VAE
 from spin.operators import measure_magnetization
 
@@ -36,8 +36,8 @@ class Model:
 
         self.save_path = save_path
 
-        self.RBM: Network | None = None
-        self.VAE: Network | None = None
+        self.RBM: Network[RBM] | None = None
+        self.VAE: Network[VAE] | None = None
 
         if model_file is not None:
             self.load_model(model_file)
@@ -78,7 +78,7 @@ class Model:
         if not hasattr(self, "ensemble"):
             raise ValueError("must first load or generate ensemble")
 
-        rbm = Network(self.ensemble, BernoulliRBM)
+        rbm = Network(self.ensemble, RBM, seed=self.seed)
         rbm.fit()
 
         self.RBM = rbm
@@ -87,7 +87,7 @@ class Model:
         if not hasattr(self, "ensemble"):
             raise ValueError("must first load or generate ensemble")
 
-        vae = Network(self.ensemble, VAE)
+        vae = Network(self.ensemble, VAE, seed=self.seed)
         vae.fit()
 
         self.VAE = vae
