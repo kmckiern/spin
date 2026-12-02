@@ -3,8 +3,8 @@ import numpy as np
 from spin.operators import (
     adj_kernel,
     measure_energy,
-    measure_magnetization,
     measure_heat_capacity,
+    measure_magnetization,
 )
 
 
@@ -61,8 +61,10 @@ def test_measure_heat_capacity():
     j = 1
     t = 1
 
-    u_energy = measure_energy(j, uniform_config())
-    r_energy = measure_energy(j, random_config())
+    u = uniform_config()
+    r = random_config()
+    u_energy = measure_energy(j, u)
+    r_energy = measure_energy(j, r)
     r_energies = np.array(
         [
             0.14228717,

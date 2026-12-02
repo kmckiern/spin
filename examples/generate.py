@@ -1,6 +1,8 @@
-from spin.model import Model
 import os
+
 import numpy as np
+
+from spin.model import Model
 
 
 def gen_samples(j, temp, geo, n_samples):
@@ -13,8 +15,8 @@ def gen_samples(j, temp, geo, n_samples):
     )
     lbl = lbl.replace(" ", "")
     sample_dir = os.path.join("..", "samples", lbl)
-    if os.path.exists(os.path.join(sample_dir, 'model.pkl')):
-            return None
+    if os.path.exists(os.path.join(sample_dir, "model.pkl")):
+        return None
 
     x = Model(J=j, geometry=geo, T=temp, save_path=sample_dir)
 
@@ -24,19 +26,19 @@ def gen_samples(j, temp, geo, n_samples):
         x.generate_rbm()
         x.save_model()
     else:
-        return None # x.load_model(model_file)
+        return None  # x.load_model(model_file)
 
     # plot_ensemble(x)
     # plot_rbm(x)
 
 
-tc = 2.0 / np.log(1 + 2 ** 0.5)
+tc = 2.0 / np.log(1 + 2**0.5)
 temps = np.arange(-1, 1, 0.1)
 temps[10] = 0
 temps += tc
 temps = temps[::-1]
 
-js = [1] # np.random.uniform(1, 2, 3)
+js = [1]  # np.random.uniform(1, 2, 3)
 print(js)
 
 for j in js:

@@ -1,8 +1,31 @@
+from __future__ import annotations
+
 import os
-import numpy as np
+from typing import TYPE_CHECKING, Protocol, TypedDict, cast
 
 import matplotlib.pyplot as plt
+import numpy as np
 import seaborn as sns
+
+if TYPE_CHECKING:
+    from spin.model import Model
+    from spin.networks.network import Network
+
+
+class _TrainLog(TypedDict):
+    n_log: int
+    references: list[np.ndarray]
+    reconstructed: list[list[np.ndarray]]
+    error: list[float]
+
+
+class _ReconstructionScores(TypedDict):
+    train_log: _TrainLog
+
+
+class _ReconstructionModel(Protocol):
+    scores: _ReconstructionScores
+
 
 sns.set(font_scale=0.9)
 sns.set_style("white")
@@ -10,13 +33,13 @@ paper_rc = {"lines.linewidth": 0.8}
 sns.set_context("paper", rc=paper_rc)
 
 
-def plot_ensemble(model):
+def plot_ensemble(model: Model) -> None:
+    """Plot time series and marginal of
+    ensemble state, energy, and magnetization"""
 
-    """ Plot time series and marginal of
-    ensemble state, energy, and magnetization """
-
-    n_dim = model.configuration.ndim
-    n_spin = model.configuration.size
+    configuration = cast(np.ndarray, model.configuration)
+    n_dim = configuration.ndim
+    n_spin = configuration.size
 
     ensemble = model.ensemble
     n_samples = len(ensemble)
@@ -59,12 +82,13 @@ def plot_ensemble(model):
     plt.savefig(os.path.join(model.save_path, "ensemble.png"), dpi=200)
 
 
-def plot_rbm(model):
-    """ Plot RBM output """
+def plot_rbm(model: Model) -> None:
+    """Plot RBM output"""
 
-    rbm = model.RBM.rbm
-    n_v = model.RBM.n_visible
-    n_h = model.RBM.n_hidden
+    network = cast("Network", model.RBM)
+    rbm = network.rbm
+    n_v = network.n_visible
+    n_h = network.n_hidden
 
     f, ax = plt.subplots()
     sns.heatmap(rbm.components_, cmap="coolwarm", ax=ax)
@@ -72,16 +96,16 @@ def plot_rbm(model):
     ax.set_xlabel("visible")
     ax.set_ylabel("hidden")
     ax.set_xticks([0, n_v])
-    ax.set_xticklabels([0, n_v])
+    ax.set_xticklabels([0, n_v])  # type: ignore[list-item]
     ax.set_yticks([0, n_h])
-    ax.set_yticklabels([0, n_h])
+    ax.set_yticklabels([0, n_h])  # type: ignore[list-item]
 
     plt.tight_layout()
     plt.savefig(os.path.join(model.save_path, "rbm.png"), dpi=200)
 
 
-def plot_train(model, n_type="VAE"):
-    """ Plot error aafo epoch, conditioned on a set of hyperparameters `"""
+def plot_train(model: Model, n_type: str = "VAE") -> None:
+    """Plot error aafo epoch, conditioned on a set of hyperparameters"""
 
     f, ax = plt.subplots()
 
@@ -103,7 +127,7 @@ def plot_train(model, n_type="VAE"):
     plt.savefig(os.path.join(model.save_path, n_type + "_opt.png"), dpi=200)
 
 
-def plot_reconstruction(model, vae_model):
+def plot_reconstruction(model: Model, vae_model: _ReconstructionModel) -> None:
     geometry = model.geometry
 
     train_log = vae_model.scores["train_log"]

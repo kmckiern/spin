@@ -1,21 +1,29 @@
 import itertools
+from collections.abc import Callable, Iterable, Sequence
+from typing import Protocol
+
 import numpy as np
 from sklearn.base import BaseEstimator
 from sklearn.model_selection import train_test_split
 
 
+class _Estimator(Protocol):
+    def fit(self, data: np.ndarray, /) -> object: ...
+    def score_samples(self, data: np.ndarray, /) -> np.ndarray | list[float]: ...
+
+
 class Network(BaseEstimator):
     def __init__(
         self,
-        data,
-        model_class,
-        n_hidden=None,
-        batch_size=None,
-        learning_rate=None,
-        n_epochs=None,
+        data: np.ndarray,
+        model_class: Callable[..., _Estimator],
+        n_hidden: int | None = None,
+        batch_size: Sequence[int] | None = None,
+        learning_rate: Sequence[float] | None = None,
+        n_epochs: Sequence[int] | None = None,
         train_percent: float = 0.6,
         verbose: bool = False,
-    ):
+    ) -> None:
 
         # avoid mutable defaults
         if batch_size is None:
@@ -30,13 +38,15 @@ class Network(BaseEstimator):
             n_samples, n_row, n_col = data.shape
             self.n_visible = n_row * n_col
             data = data.reshape(n_samples, self.n_visible)
+        elif data.ndim == 2:
+            self.n_visible = data.shape[1]
 
         # split data
         self.train, test_valid = train_test_split(data, train_size=train_percent)
         self.test, self.valid = train_test_split(test_valid, train_size=0.5)
 
         # learning parameters
-        self.hyperparameters = {
+        self.hyperparameters: dict[str, Sequence[float]] = {
             "learning_rate": learning_rate,
             "batch_size": batch_size,
             "n_iter": n_epochs,
@@ -56,7 +66,7 @@ class Network(BaseEstimator):
         # extra
         self.verbose = verbose
 
-    def _fit(self, sub_dict):
+    def _fit(self, sub_dict: dict[str, float]) -> tuple[dict[str, float], _Estimator]:
         model = self.model_class(
             n_components=self.n_hidden, verbose=self.verbose, **sub_dict
         )
@@ -69,17 +79,19 @@ class Network(BaseEstimator):
 
         return scores, model
 
-    def _optimize_hyperparameters(self, hyper_ps, combs):
+    def _optimize_hyperparameters(
+        self, hyper_ps: Sequence[str], combs: Iterable[tuple[float, ...]]
+    ) -> None:
         hyper_scores = {}
-        for cndx, c in enumerate(combs):
-            sub_dict = dict(zip(hyper_ps, c))
+        for c in combs:
+            sub_dict = dict(zip(hyper_ps, c, strict=True))
             scores, model = self._fit(sub_dict)
             hyper_scores[scores["valid"]] = (scores, model)
 
         best_score = min(hyper_scores.keys())
         self.scores, self.model = hyper_scores[best_score]
 
-    def fit(self):
+    def fit(self) -> None:
         hyper_ps = sorted(self.hyperparameters)
         combs = list(
             itertools.product(*(self.hyperparameters[name] for name in hyper_ps))
@@ -88,5 +100,5 @@ class Network(BaseEstimator):
         if self.optimize:
             self._optimize_hyperparameters(hyper_ps, combs)
         else:
-            sub_dict = dict(zip(hyper_ps, combs[0]))
+            sub_dict = dict(zip(hyper_ps, combs[0], strict=True))
             self.scores, self.model = self._fit(sub_dict)
