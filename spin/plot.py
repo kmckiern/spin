@@ -88,12 +88,11 @@ def plot_train(model: "Model", n_type: str = "VAE") -> None:
     network = getattr(model, n_type)
     if network is None:
         raise ValueError(f"must first fit the {n_type}")
-    trained = network
     fig, ax = plt.subplots()
     ax.plot(
-        range(1, len(trained.train_loss) + 1),
-        trained.train_loss,
-        label=f"learning rate {trained.learning_rate}, batch {trained.batch_size}",
+        range(1, len(network.train_loss) + 1),
+        network.train_loss,
+        label=f"learning rate {network.learning_rate}, batch {network.batch_size}",
     )
     ax.legend()
     ax.set_xlabel("epoch")

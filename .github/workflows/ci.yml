@@ -26,5 +26,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
-      - run: python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu . pytest scipy
+      - run: python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu ".[test]"
       - run: pytest
