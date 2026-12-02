@@ -17,6 +17,8 @@ jobs:
       - run: mypy
 
   test:
+    env:
+      MPLBACKEND: Agg
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
