@@ -3,6 +3,7 @@ import pytest
 import torch
 
 from spin.model import Model
+from spin.networks.gan import GAN
 from spin.networks.network import Network
 from spin.networks.rbm import RBM
 from spin.networks.vae import VAE
@@ -15,9 +16,9 @@ def ensemble():
     return model.ensemble
 
 
-@pytest.mark.parametrize("estimator", [RBM, VAE])
-def test_seeded_training(ensemble, estimator):
-    options = dict(n_components=4, batch_size=16, learning_rate=0.03, seed=8)
+@pytest.mark.parametrize("estimator, rate", [(RBM, 0.03), (VAE, 0.03), (GAN, 0.001)])
+def test_seeded_training(ensemble, estimator, rate):
+    options = dict(n_components=4, batch_size=16, learning_rate=rate, seed=8)
     baseline = estimator(n_iter=0, **options).fit(ensemble)
     global_state = torch.get_rng_state().clone()
     first, second = (estimator(n_iter=20, **options).fit(ensemble) for _ in range(2))
@@ -63,10 +64,27 @@ def test_model_networks_survive_reload(ensemble, tmp_path):
     model.ensemble = ensemble
     model.generate_rbm()
     model.generate_vae()
+    model.generate_gan()
     model.save_model()
     loaded = Model(model_file=tmp_path / "model.pkl")
-    for original, restored in ((model.RBM, loaded.RBM), (model.VAE, loaded.VAE)):
+    for original, restored in (
+        (model.RBM, loaded.RBM),
+        (model.VAE, loaded.VAE),
+        (model.GAN, loaded.GAN),
+    ):
         assert original is not None and restored is not None
         np.testing.assert_array_equal(
             original.model.sample(4), restored.model.sample(4)
         )
+
+
+def test_gradient_penalty_uses_per_sample_norm():
+    gan = GAN(seed=40)
+    layer = torch.nn.Linear(4, 1, bias=False)
+    gan.critic = torch.nn.Sequential(layer)
+    real = torch.ones(3, 4)
+    for weight, expected in ((1.0, 1.0), (0.5, 0.0)):
+        with torch.no_grad():
+            layer.weight.fill_(weight)
+        # In four dimensions, the gradient of this linear critic has norm 2w.
+        assert gan._gradient_penalty(real, -real).item() == pytest.approx(expected)

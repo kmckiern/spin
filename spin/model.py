@@ -4,6 +4,7 @@ import pickle
 import numpy as np
 
 from spin.ensemble import run_mcmc
+from spin.networks.gan import GAN
 from spin.networks.network import Network
 from spin.networks.rbm import RBM
 from spin.networks.vae import VAE
@@ -38,6 +39,7 @@ class Model:
 
         self.RBM: Network[RBM] | None = None
         self.VAE: Network[VAE] | None = None
+        self.GAN: Network[GAN] | None = None
 
         if model_file is not None:
             self.load_model(model_file)
@@ -91,6 +93,14 @@ class Model:
         vae.fit()
 
         self.VAE = vae
+
+    def generate_gan(self) -> None:
+        if not hasattr(self, "ensemble"):
+            raise ValueError("must first load or generate ensemble")
+
+        gan = Network(self.ensemble, GAN, seed=self.seed)
+        gan.fit()
+        self.GAN = gan
 
     def save_model(self, name: str | os.PathLike[str] = "model.pkl") -> None:
         if not os.path.exists(self.save_path):
