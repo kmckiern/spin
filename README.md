@@ -29,4 +29,4 @@ On a lattice with $N$ spins, each Metropolis sweep attempts $N$ flips, drawing s
 
 Both committed ensembles use $J=1$, $T=3.16$ and seed **2026**. The 10×10 sample contains 100 configurations, a fitted RBM and two plots. The 40×40 sample contains 250 configurations. Run `python examples/load.py` to load the smaller one.
 
-To run the tests, install pytest with `python -m pip install pytest`, then run `MPLBACKEND=Agg python -m pytest -q` from the repository root.
+To run the tests, install the test dependencies with `python -m pip install pytest scipy`, then run `MPLBACKEND=Agg python -m pytest -q` from the repository root.
