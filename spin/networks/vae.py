@@ -1,13 +1,16 @@
-from typing import Self, cast
+from typing import Self
 
 import numpy as np
 import torch
-import torch.nn as nn
-import torch.utils.data as Data
-from torch.autograd import Variable
+from torch import nn
+from torch.nn import functional as F
+
+from spin.networks._torch import seeded_layers, spin_array, spin_tensor, torch_generator
 
 
 class VAE(nn.Module):
+    """Variational autoencoder with a diagonal Gaussian latent and Bernoulli decoder."""
+
     def __init__(
         self,
         n_components: int | None = None,
@@ -15,93 +18,64 @@ class VAE(nn.Module):
         batch_size: int = 64,
         n_iter: int = 100,
         verbose: bool = False,
+        seed: int | None = None,
     ) -> None:
-
         super().__init__()
-
-        self.n_hidden = n_components
-
+        self.n_components = n_components
         self.batch_size = batch_size
         self.learning_rate = learning_rate
         self.n_iter = n_iter
-
-        # this is a bit awkward IMO, but trying to match sklearn's API,
-        # so we set visible according to the data input to the fit method
-        self.n_visible: int | None = None
-        self.encoder: nn.Sequential | None = None
-        self.decoder: nn.Sequential | None = None
-
         self.verbose = verbose
+        self.rng = torch_generator(seed)
+        self.train_loss: list[float] = []
 
-    def fit(self, training_data: np.ndarray) -> Self:
-        self.n_visible = training_data[0].size
-        n_hidden = cast(int, self.n_hidden)
-        self.encoder = nn.Sequential(nn.Linear(self.n_visible, n_hidden))
-        self.decoder = nn.Sequential(nn.Linear(n_hidden, self.n_visible), nn.Sigmoid())
+    def _elbo(self, x: torch.Tensor, rng: torch.Generator) -> torch.Tensor:
+        mean, log_var = self.encoder(x).chunk(2, dim=1)
+        noise = torch.randn(mean.shape, generator=rng)
+        logits = self.decoder(mean + noise * torch.exp(0.5 * log_var))
+        nll = F.binary_cross_entropy_with_logits(logits, x, reduction="none").sum(dim=1)
+        kl = 0.5 * (mean.square() + log_var.exp() - 1 - log_var).sum(dim=1)
+        return -nll - kl
 
-        optimizer = torch.optim.Adam(self.parameters(), lr=self.learning_rate)
-        compute_loss = nn.MSELoss()
-
-        train_data = torch.from_numpy(training_data).float()
-        # A tensor supports the indexed dataset interface used by DataLoader.
-        train_loader = Data.DataLoader(
-            dataset=cast("Data.Dataset[torch.Tensor]", train_data),
-            batch_size=self.batch_size,
+    def fit(self, data: np.ndarray) -> Self:
+        x = (spin_tensor(data) + 1) / 2
+        visible = x.shape[1]
+        self.latent = (
+            self.n_components if self.n_components is not None else max(1, visible // 2)
         )
-
+        width = max(16, self.latent)
+        with seeded_layers(self.rng):
+            self.encoder = nn.Sequential(
+                nn.Linear(visible, width), nn.ReLU(), nn.Linear(width, 2 * self.latent)
+            )
+            self.decoder = nn.Sequential(
+                nn.Linear(self.latent, width), nn.ReLU(), nn.Linear(width, visible)
+            )
+        optimizer = torch.optim.Adam(self.parameters(), lr=self.learning_rate)
+        self.train_loss = []
         for epoch in range(self.n_iter):
-            for step, x in enumerate(train_loader):
-                b_x = Variable(x.view(-1, self.n_visible))
-
-                encoded = self.encoder(b_x)
-                decoded = self.decoder(encoded)
-                error = compute_loss(decoded, b_x)
-
-                if self.verbose and step == 0:
-                    print(epoch, error)
-
+            loss_sum = 0.0
+            for indices in torch.randperm(len(x), generator=self.rng).split(
+                self.batch_size
+            ):
+                loss = -self._elbo(x[indices], self.rng).mean()
                 optimizer.zero_grad()
-                error.backward()
+                loss.backward()
                 optimizer.step()
-
-                """
-                if self.n_log > 0:
-                    if epoch + step == 0:
-                        train_log = {
-                            'n_log': self.n_log,
-                            'epoch': [],
-                            'error': [],
-                            'references': [],
-                            'reconstructed': []
-                        }
-
-                    if step == 0:
-                        train_log['epoch'].append(epoch)
-                        train_log['error'].append(error)
-                            if len(train_log['references']) == 0:
-                                references = []
-                                for example in range(self.n_log):
-                                    references.append(train_data[example:example+1])
-                                train_log['references'] = references
-
-                            log = []
-                            for example in range(self.n_log):
-                                log.append(decoded.data.numpy()[example:example+1])
-                            train_log['reconstructed'].append(log)
-                """
-
-        self.score = error.item()
-
+                loss_sum += loss.item() * len(indices)
+            self.train_loss.append(loss_sum / len(x))
+            if self.verbose:
+                print(epoch, self.train_loss[-1])
         return self
 
-    def score_samples(self, data: np.ndarray) -> list[float]:
-        x = torch.from_numpy(data).float()
+    @torch.no_grad()
+    def score_samples(self, data: np.ndarray) -> np.ndarray:
+        """One-draw Monte Carlo ELBO per example, using common noise across fits."""
+        x = (spin_tensor(data) + 1) / 2
+        return self._elbo(x, torch_generator(self.rng.initial_seed())).numpy()
 
-        b_x = Variable(x.view(-1, cast(int, self.n_visible)))
-        encoded = cast(nn.Sequential, self.encoder)(b_x)
-        decoded = cast(nn.Sequential, self.decoder)(encoded)
-
-        compute_loss = nn.MSELoss()
-        error = compute_loss(decoded, b_x)
-
-        return [error.item()]
+    @torch.no_grad()
+    def sample(self, n: int) -> np.ndarray:
+        z = torch.randn(n, self.latent, generator=self.rng)
+        probs = self.decoder(z).sigmoid()
+        return spin_array(torch.bernoulli(probs, generator=self.rng))

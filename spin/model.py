@@ -1,14 +1,18 @@
 import os
-import pickle
-from typing import cast
+from pathlib import Path
+from typing import Any, Self
 
 import numpy as np
-from sklearn.neural_network import BernoulliRBM
 
 from spin.ensemble import run_mcmc
-from spin.networks.network import Network
+from spin.networks.gan import GAN
+from spin.networks.rbm import RBM
 from spin.networks.vae import VAE
-from spin.operators import measure_magnetization
+from spin.operators import (
+    measure_heat_capacity,
+    measure_magnetic_susceptibility,
+    measure_magnetization,
+)
 
 
 class Model:
@@ -21,28 +25,28 @@ class Model:
         self,
         J: float = 1,
         T: float = 1,
-        geometry: tuple[int, ...] = (1,),
+        geometry: tuple[int, ...] = (16,),
         configuration: np.ndarray | None = None,
         save_path: str | os.PathLike[str] = ".",
-        model_file: str | os.PathLike[str] | None = None,
+        seed: int | None = None,
     ) -> None:
+        self.seed = seed
+        self.rng = np.random.default_rng(seed)
         self.J = J
         self.T = T
 
-        self.geometry = geometry
+        self.geometry = configuration.shape if configuration is not None else geometry
         self.configuration = configuration
 
         self.save_path = save_path
 
-        if model_file is not None:
-            self.load_model(model_file)
-
-        self.RBM: Network | None = None
-        self.VAE: Network | None = None
+        self.RBM: RBM | None = None
+        self.VAE: VAE | None = None
+        self.GAN: GAN | None = None
 
     def random_configuration(self) -> None:
         """Distribute particles according to random configuration"""
-        configuration = np.random.choice([-1, 1], size=self.geometry)
+        configuration = self.rng.choice([-1, 1], size=self.geometry)
         self.configuration = configuration
 
     def uniform_configuration(self) -> None:
@@ -53,65 +57,101 @@ class Model:
     def generate_ensemble(
         self,
         ensemble_size: int,
-        eq: bool = True,
-        autocorrelation_threshold: float = 0.1,
+        burn_in: int = 256,
+        pilot_sweeps: int = 128,
+        max_pilot_sweeps: int = 16384,
     ) -> None:
-        """Equilibrate configuration to T and run MCMC until ensemble_size is reached"""
+        """Generate configurations after burn-in and energy-based thinning in sweeps."""
         if self.configuration is None:
             self.random_configuration()
-
-        configuration = cast(np.ndarray, self.configuration)
-        if eq:
-            configuration = self.configuration = run_mcmc(self.J, self.T, configuration)
-
+        assert self.configuration is not None
         self.ensemble, self.energies = run_mcmc(
             self.J,
             self.T,
-            configuration,
-            desired_samples=ensemble_size,
-            autocorrelation_threshold=autocorrelation_threshold,
+            self.configuration,
+            ensemble_size,
+            self.rng,
+            burn_in=burn_in,
+            pilot_sweeps=pilot_sweeps,
+            max_pilot_sweeps=max_pilot_sweeps,
+        )
+        self.configuration = self.ensemble[-1].copy()
+        self.magnetization = np.array([measure_magnetization(s) for s in self.ensemble])
+
+    def heat_capacity(self) -> float:
+        """Heat capacity per spin estimated from the ensemble's energy fluctuations."""
+        self._require_ensemble()
+        return measure_heat_capacity(self.energies, self.T, self.ensemble[0].size)
+
+    def magnetic_susceptibility(self) -> float:
+        """Susceptibility per spin estimated from fluctuations of |M|/N."""
+        self._require_ensemble()
+        return measure_magnetic_susceptibility(
+            self.magnetization, self.T, self.ensemble[0].size
         )
 
-        magnetization = []
-        for configuration in self.ensemble:
-            magnetization.append(measure_magnetization(configuration))
-        self.magnetization = np.array(magnetization)
-
-    def generate_rbm(self) -> None:
+    def _require_ensemble(self) -> np.ndarray:
         if not hasattr(self, "ensemble"):
             raise ValueError("must first load or generate ensemble")
+        return self.ensemble
 
-        rbm = Network(self.ensemble, BernoulliRBM)
-        rbm.fit()
+    def generate_rbm(self, **options: Any) -> None:
+        """Fit an RBM to the whole ensemble; options go to the RBM constructor."""
+        self.RBM = RBM(**{"seed": self.seed, **options}).fit(self._require_ensemble())
 
-        self.RBM = rbm
+    def generate_vae(self, **options: Any) -> None:
+        """Fit a VAE to the whole ensemble; options go to the VAE constructor."""
+        self.VAE = VAE(**{"seed": self.seed, **options}).fit(self._require_ensemble())
 
-    def generate_vae(self) -> None:
-        if not hasattr(self, "ensemble"):
-            raise ValueError("must first load or generate ensemble")
+    def generate_gan(self, **options: Any) -> None:
+        """Fit a GAN to the whole ensemble; options go to the GAN constructor."""
+        self.GAN = GAN(**{"seed": self.seed, **options}).fit(self._require_ensemble())
 
-        vae = Network(self.ensemble, VAE)
-        vae.fit()
+    def save(self, path: str | os.PathLike[str] | None = None) -> Path:
+        """Write parameters and the ensemble to a NumPy .npz file and return its path.
 
-        self.VAE = vae
+        Defaults to ``save_path/model.npz``. Fitted networks are not saved; refit
+        them after loading, which with a seed reproduces them exactly.
+        """
+        self._require_ensemble()
+        file_out = (
+            Path(path) if path is not None else Path(self.save_path) / "model.npz"
+        )
+        if file_out.suffix != ".npz":
+            raise ValueError("model files use the .npz extension")
+        if file_out.exists():
+            raise FileExistsError(f"{file_out} already exists")
+        file_out.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(
+            file_out,
+            J=self.J,
+            T=self.T,
+            geometry=np.array(self.geometry),
+            seed=np.array([] if self.seed is None else [self.seed], dtype=np.int64),
+            ensemble=self.ensemble,
+            energies=self.energies,
+            magnetization=self.magnetization,
+        )
+        return file_out
 
-    def save_model(self, name: str | os.PathLike[str] = "model.pkl") -> None:
-        if not os.path.exists(self.save_path):
-            os.makedirs(self.save_path)
+    @classmethod
+    def load(cls, path: str | os.PathLike[str]) -> Self:
+        """Read a file written by ``save``; ``save_path`` becomes its directory.
 
-        file_out = os.path.join(self.save_path, name)
-        if os.path.exists(file_out):
-            raise ValueError("model with this name already exists")
-
-        with open(file_out, "wb") as f:
-            pickle.dump(self, f)
-
-    def load_model(self, name: str | os.PathLike[str] = "model.pkl") -> None:
-        if not os.path.exists(name):
-            raise ValueError("model does not exist")
-
-        with open(name, "rb") as f:
-            obj = pickle.load(f)
-
-        for key in obj.__dict__:
-            setattr(self, key, obj.__dict__[key])
+        The random generator is re-seeded from the stored seed, so further
+        sampling does not continue the original chain's random stream.
+        """
+        with np.load(path, allow_pickle=False) as data:
+            seed = data["seed"]
+            model = cls(
+                J=float(data["J"]),
+                T=float(data["T"]),
+                geometry=tuple(int(n) for n in data["geometry"]),
+                save_path=Path(path).parent,
+                seed=int(seed[0]) if seed.size else None,
+            )
+            model.ensemble = data["ensemble"]
+            model.energies = data["energies"]
+            model.magnetization = data["magnetization"]
+        model.configuration = model.ensemble[-1].copy()
+        return model

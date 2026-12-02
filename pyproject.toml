@@ -1,11 +1,29 @@
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
+
+[project]
+name = "spin"
+version = "0.1"
+description = "Ising spin systems: Metropolis ensembles, observables and generative networks"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Keri McKiernan", email = "kmckiern@stanford.edu" }]
+requires-python = ">=3.12"
+dependencies = ["matplotlib", "numpy", "seaborn", "torch"]
+
+[project.optional-dependencies]
+test = ["pytest", "scipy"]
+
+[project.urls]
+Homepage = "https://github.com/kmckiern/spin"
+
+[tool.setuptools.packages.find]
+include = ["spin*"]
 
 [tool.ruff]
 line-length = 88
 target-version = "py312"
-extend-exclude = ["spin/networks/gan"]
 force-exclude = true
 
 [tool.ruff.lint]
@@ -13,7 +31,6 @@ select = ["E", "W", "F", "I", "UP", "B"]
 
 [tool.mypy]
 files = ["spin", "tests"]
-exclude = ["^spin/networks/gan/"]
 python_version = "3.12"
 
 [[tool.mypy.overrides]]
@@ -21,7 +38,7 @@ module = "spin.*"
 disallow_untyped_defs = true
 
 [[tool.mypy.overrides]]
-module = ["sklearn.*", "seaborn.*"]
+module = "seaborn.*"
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
