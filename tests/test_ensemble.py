@@ -44,6 +44,19 @@ def test_windowed_autocorrelation_time():
     assert integrated_autocorrelation_time(np.ones(100)) == 1
 
 
+def test_pilot_extends_to_cover_autocorrelation_time(recwarn):
+    # A short minimum pilot on a fast-mixing chain grows to 50 tau without warning.
+    model = Model(geometry=(4, 4), T=5.0, seed=41)
+    model.generate_ensemble(5, burn_in=8, pilot_sweeps=4)
+    assert not [w for w in recwarn if issubclass(w.category, RuntimeWarning)]
+
+
+def test_pilot_cap_warns_when_too_short():
+    model = Model(geometry=(8, 8), T=2.27, seed=42)
+    with pytest.warns(RuntimeWarning, match="thinning stride may be too small"):
+        model.generate_ensemble(2, burn_in=8, pilot_sweeps=4, max_pilot_sweeps=8)
+
+
 def test_seeded_chain_and_single_sample():
     first, second = (Model(geometry=(3, 5), T=3, seed=34) for _ in range(2))
     for count in (1, 10):

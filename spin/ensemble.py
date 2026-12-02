@@ -1,8 +1,13 @@
+import warnings
 from math import ceil, exp
 
 import numpy as np
 
 from spin.operators import measure_energy
+
+# Sokal's rule of thumb: a run must span many autocorrelation times for the
+# windowed estimate of tau to be reliable.
+PILOT_TAU_MULTIPLE = 50
 
 
 def periodic_neighbors(shape: tuple[int, ...]) -> np.ndarray:
@@ -67,12 +72,21 @@ def run_mcmc(
     rng: np.random.Generator,
     burn_in: int = 256,
     pilot_sweeps: int = 128,
+    max_pilot_sweeps: int = 16384,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Burn in, estimate the energy autocorrelation time, then thin by ceil(tau)."""
+    """Burn in, estimate the energy autocorrelation time, then thin by ceil(tau).
+
+    The pilot run starts at ``pilot_sweeps`` and doubles until it spans at least
+    ``PILOT_TAU_MULTIPLE`` autocorrelation times, so the estimate of tau is not
+    truncated by a pilot shorter than the correlations it measures. It stops at
+    ``max_pilot_sweeps`` with a warning.
+    """
     if desired_samples < 1 or burn_in < 0 or pilot_sweeps < 2:
         raise ValueError(
             "need positive sample count, nonnegative burn_in and >= 2 pilot sweeps"
         )
+    if max_pilot_sweeps < pilot_sweeps:
+        raise ValueError("max_pilot_sweeps must be at least pilot_sweeps")
     if T < 0 or not np.isfinite(T) or not np.isfinite(J):
         raise ValueError("J and T must be finite and T must be nonnegative")
     neighbors = periodic_neighbors(configuration.shape)
@@ -87,11 +101,26 @@ def run_mcmc(
 
     for _ in range(burn_in):
         sweep()
-    pilot = np.empty(pilot_sweeps)
-    for i in range(pilot_sweeps):
-        sweep()
-        pilot[i] = measure_energy(J, state)
-    stride = ceil(integrated_autocorrelation_time(pilot))
+    pilot: list[float] = []
+    target = pilot_sweeps
+    while True:
+        while len(pilot) < target:
+            sweep()
+            pilot.append(measure_energy(J, state))
+        tau = integrated_autocorrelation_time(np.array(pilot))
+        if len(pilot) >= PILOT_TAU_MULTIPLE * tau:
+            break
+        if len(pilot) >= max_pilot_sweeps:
+            warnings.warn(
+                f"pilot of {len(pilot)} sweeps is shorter than "
+                f"{PILOT_TAU_MULTIPLE} x tau = {PILOT_TAU_MULTIPLE * tau:.0f}; "
+                "the thinning stride may be too small",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            break
+        target = min(2 * len(pilot), max_pilot_sweeps)
+    stride = ceil(tau)
 
     ensemble = np.empty((desired_samples, *state.shape), dtype=state.dtype)
     energies = np.empty(desired_samples)

@@ -59,6 +59,7 @@ class Model:
         ensemble_size: int,
         burn_in: int = 256,
         pilot_sweeps: int = 128,
+        max_pilot_sweeps: int = 16384,
     ) -> None:
         """Generate configurations after burn-in and energy-based thinning in sweeps."""
         if self.configuration is None:
@@ -72,6 +73,7 @@ class Model:
             self.rng,
             burn_in=burn_in,
             pilot_sweeps=pilot_sweeps,
+            max_pilot_sweeps=max_pilot_sweeps,
         )
         self.configuration = self.ensemble[-1].copy()
         self.magnetization = np.array([measure_magnetization(s) for s in self.ensemble])

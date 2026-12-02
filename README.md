@@ -23,7 +23,7 @@ samples = model.RBM.model.sample(10, n_gibbs=20).reshape(10, 16, 16)
 
 The Hamiltonian is $H = -J \sum_{\langle i,j\rangle} s_i s_j$, with periodic boundaries, each nearest-neighbor bond counted once, and $k_B = 1$. An all-up square lattice has energy per spin $-2J$. An all-up chain has energy per spin $-J$. The ensemble stores $H/N$ in `energies` and $|\sum_i s_i|/N$ in `magnetization`.
 
-On a lattice with $N$ spins, each Metropolis sweep attempts $N$ flips, drawing sites uniformly with replacement. By default, `generate_ensemble` discards 256 burn-in sweeps and uses another 128 sweeps to estimate the integrated autocorrelation time of the energy. It rounds that time up to get the spacing between samples. Set `burn_in` and `pilot_sweeps` in sweeps to adjust these runs.
+On a lattice with $N$ spins, each Metropolis sweep attempts $N$ flips, drawing sites uniformly with replacement. By default, `generate_ensemble` discards 256 burn-in sweeps and then runs a pilot of at least 128 sweeps to estimate the integrated autocorrelation time τ of the energy. The pilot doubles until it spans at least 50τ, up to `max_pilot_sweeps` (16384 by default, with a warning if reached), so τ is not underestimated near the critical point. The spacing between samples is τ rounded up. Set `burn_in`, `pilot_sweeps` and `max_pilot_sweeps` in sweeps to adjust these runs.
 
 ## Samples and tests
 
