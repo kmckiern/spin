@@ -1,4 +1,5 @@
 import itertools
+
 import numpy as np
 from sklearn.base import BaseEstimator
 from sklearn.model_selection import train_test_split
@@ -71,8 +72,8 @@ class Network(BaseEstimator):
 
     def _optimize_hyperparameters(self, hyper_ps, combs):
         hyper_scores = {}
-        for cndx, c in enumerate(combs):
-            sub_dict = dict(zip(hyper_ps, c))
+        for c in combs:
+            sub_dict = dict(zip(hyper_ps, c, strict=True))
             scores, model = self._fit(sub_dict)
             hyper_scores[scores["valid"]] = (scores, model)
 
@@ -88,5 +89,5 @@ class Network(BaseEstimator):
         if self.optimize:
             self._optimize_hyperparameters(hyper_ps, combs)
         else:
-            sub_dict = dict(zip(hyper_ps, combs[0]))
+            sub_dict = dict(zip(hyper_ps, combs[0], strict=True))
             self.scores, self.model = self._fit(sub_dict)

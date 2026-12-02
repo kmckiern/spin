@@ -5,13 +5,13 @@ import numpy as np
 from sklearn.neural_network import BernoulliRBM
 
 from spin.ensemble import run_mcmc
-from spin.operators import measure_magnetization
 from spin.networks.network import Network
 from spin.networks.vae import VAE
+from spin.operators import measure_magnetization
 
 
 class Model:
-    """ Create, equilibrate, measure, and build network of model """
+    """Create, equilibrate, measure, and build network of model"""
 
     def __init__(
         self,
@@ -37,17 +37,17 @@ class Model:
         self.VAE = None
 
     def random_configuration(self):
-        """ Distribute particles according to random configuration """
+        """Distribute particles according to random configuration"""
         configuration = np.random.choice([-1, 1], size=self.geometry)
         self.configuration = configuration
 
     def uniform_configuration(self):
-        """ Distribute particles according to uniform configuration """
+        """Distribute particles according to uniform configuration"""
         configuration = np.ones(self.geometry)
         self.configuration = configuration
 
     def generate_ensemble(self, ensemble_size, eq=True, autocorrelation_threshold=0.1):
-        """ Equilibrate configuration to T and run MCMC until ensemble_size is reached """
+        """Equilibrate configuration to T and run MCMC until ensemble_size is reached"""
         if self.configuration is None:
             self.random_configuration()
 
@@ -98,7 +98,7 @@ class Model:
 
     def load_model(self, name="model.pkl"):
         if not os.path.exists(name):
-            raise ValueError("model does not exists")
+            raise ValueError("model does not exist")
 
         with open(name, "rb") as f:
             obj = pickle.load(f)

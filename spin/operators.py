@@ -1,10 +1,9 @@
-from __future__ import division
 import numpy as np
 from scipy.ndimage import filters
 
 
 def adj_kernel(configuration):
-    """ Creates adjecency kernel for arbitrary dimensional array """
+    """Creates adjacency kernel for arbitrary dimensional array"""
     # ensure each dimension is gt 2
     for dim_length in configuration.shape:
         assert dim_length > 2
@@ -23,7 +22,7 @@ def adj_kernel(configuration):
 
 
 def measure_energy(J, configuration):
-    """ Evaluate hamiltonian via normalized convolution with kernel """
+    """Evaluate hamiltonian via normalized convolution with kernel"""
     kernel = adj_kernel(configuration)
     c = filters.convolve(configuration, kernel, mode="wrap")
     energy = -1.0 * J * np.sum(c * configuration) / np.sum(kernel)
@@ -31,7 +30,7 @@ def measure_energy(J, configuration):
 
 
 def measure_magnetization(configuration):
-    """ Given by normalized sum over all spin values """
+    """Given by normalized sum over all spin values"""
     for d in range(configuration.ndim):
         if d == 0:
             mag = configuration.sum(-1)
@@ -43,8 +42,10 @@ def measure_magnetization(configuration):
 
 
 def measure_heat_capacity(energy, temperature, n_spin=1):
-    return (np.mean(energy ** 2) - np.mean(energy) ** 2) / (temperature ** 2 * n_spin)
+    return (np.mean(energy**2) - np.mean(energy) ** 2) / (temperature**2 * n_spin)
 
 
 def measure_magnetic_susceptibility(magnetization, temperature, n_spin=1):
-    return (np.mean(magnetization ** 2) - np.mean(magnetization) ** 2) / (temperature * n_spin)
+    return (np.mean(magnetization**2) - np.mean(magnetization) ** 2) / (
+        temperature * n_spin
+    )

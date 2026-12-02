@@ -3,8 +3,8 @@ import numpy as np
 from spin.operators import (
     adj_kernel,
     measure_energy,
-    measure_magnetization,
     measure_heat_capacity,
+    measure_magnetization,
 )
 
 
@@ -79,11 +79,11 @@ def test_measure_heat_capacity():
     )
 
     expected_u_heat_capacity = 0
-    queried_u_heat_capacity = measure_heat_capacity(u_energy, t, u.size)
+    queried_u_heat_capacity = measure_heat_capacity(u_energy, t, u.size)  # noqa: F821
     assert queried_u_heat_capacity == expected_u_heat_capacity
 
     expected_r_heat_capacity = 0
-    queried_r_heat_capacity = measure_heat_capacity(r_energy, t, r.size)
+    queried_r_heat_capacity = measure_heat_capacity(r_energy, t, r.size)  # noqa: F821
     assert queried_r_heat_capacity == expected_r_heat_capacity
 
     expected_r_heat_capacity = 0.11936753280322099

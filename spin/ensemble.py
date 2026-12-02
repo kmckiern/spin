@@ -1,11 +1,12 @@
-from __future__ import division
-import numpy as np
 import copy
+
+import numpy as np
+
 from spin.operators import measure_energy
 
 
 def flip_spin(configuration, seed=None):
-    """ Flip random spin on lattice """
+    """Flip random spin on lattice"""
 
     if seed is not None:
         np.random.seed(seed)
@@ -24,7 +25,7 @@ def flip_spin(configuration, seed=None):
 
 
 def acceptance_criterion(energy_i, energy_f, T, seed=None):
-    """ Gibbs acceptance """
+    """Gibbs acceptance"""
 
     if seed is not None:
         np.random.seed(seed)
@@ -36,7 +37,7 @@ def acceptance_criterion(energy_i, energy_f, T, seed=None):
 
 
 def mc_step(J, T, configuration, seed=None):
-    """ To take a step, flip a spin and check for acceptance """
+    """To take a step, flip a spin and check for acceptance"""
 
     if seed is not None:
         np.random.seed(seed)
@@ -57,7 +58,7 @@ def mc_step(J, T, configuration, seed=None):
 
 
 def check_convergence(energies, threshold=0.4):
-    """ Converged if standard error of the energy < threshold """
+    """Converged if standard error of the energy < threshold"""
 
     ste = np.std(energies) / (len(energies) ** 0.5)
     if ste < threshold:
@@ -67,7 +68,7 @@ def check_convergence(energies, threshold=0.4):
 def check_autocorrelation(
     configurations, energies, desired_samples, threshold=0.05, min_lag=10
 ):
-    """ Determine autocorrelation of time series """
+    """Determine autocorrelation of time series"""
 
     energies -= np.mean(energies)
     n_samples = len(energies)
@@ -91,9 +92,9 @@ def run_mcmc(
     autocorrelation_threshold=0.7,
     seed=None,
 ):
-    """ Generate samples until either:
-        - convergence criterion is met (chain is `mixed`)
-        - desired number of independent samples found
+    """Generate samples until either:
+    - convergence criterion is met (chain is `mixed`)
+    - desired number of independent samples found
     """
     min_steps = configuration.size * min_step_multiplier
     if seed is not None:

@@ -1,11 +1,11 @@
 import numpy as np
 
 from spin.ensemble import (
-    flip_spin,
     acceptance_criterion,
-    mc_step,
-    check_convergence,
     check_autocorrelation,
+    check_convergence,
+    flip_spin,
+    mc_step,
     run_mcmc,
 )
 
@@ -42,16 +42,16 @@ def test_acceptance_criterion_low_T(e_i=-4, low_T=1, seed=42):
     lower_energy = -5
     higher_energy = -3
 
-    assert acceptance_criterion(e_i, lower_energy, low_T, seed) == True
-    assert acceptance_criterion(e_i, higher_energy, low_T, seed) == None
+    assert acceptance_criterion(e_i, lower_energy, low_T, seed) is True
+    assert acceptance_criterion(e_i, higher_energy, low_T, seed) is None
 
 
 def test_acceptance_criterion_high_T(e_i=-4, high_T=3, seed=42):
     lower_energy = -5
     higher_energy = -3
 
-    assert acceptance_criterion(e_i, lower_energy, high_T, seed) == True
-    assert acceptance_criterion(e_i, higher_energy, high_T, seed) == True
+    assert acceptance_criterion(e_i, lower_energy, high_T, seed) is True
+    assert acceptance_criterion(e_i, higher_energy, high_T, seed) is True
 
 
 def test_mc_step_uniform_low_T(J=1, low_T=1):
@@ -60,8 +60,8 @@ def test_mc_step_uniform_low_T(J=1, low_T=1):
     seed_all_T_fail = 6
     seed_high_T_pass = 0
 
-    assert mc_step(J, low_T, config, seed_all_T_fail) == None
-    assert mc_step(J, low_T, config, seed_high_T_pass) == None
+    assert mc_step(J, low_T, config, seed_all_T_fail) is None
+    assert mc_step(J, low_T, config, seed_high_T_pass) is None
 
 
 def test_mc_step_uniform_high_T(J=1, high_T=3):
@@ -70,7 +70,7 @@ def test_mc_step_uniform_high_T(J=1, high_T=3):
     seed_all_T_fail = 6
     seed_high_T_pass = 0
 
-    assert mc_step(J, high_T, config, seed_all_T_fail) == None
+    assert mc_step(J, high_T, config, seed_all_T_fail) is None
 
     expected_pass_config = np.array(
         [[1.0, -1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 1.0]]
@@ -91,8 +91,8 @@ def test_mc_step_random_low_T(J=1, low_T=1):
     seed_all_T_fail = 8
     seed_high_T_pass = 18
 
-    assert mc_step(J, low_T, config, seed_all_T_fail) == None
-    assert mc_step(J, low_T, config, seed_high_T_pass) == None
+    assert mc_step(J, low_T, config, seed_all_T_fail) is None
+    assert mc_step(J, low_T, config, seed_high_T_pass) is None
 
 
 def test_mc_step_random_high_T(J=1, high_T=3):
@@ -101,7 +101,7 @@ def test_mc_step_random_high_T(J=1, high_T=3):
     seed_all_T_fail = 8
     seed_high_T_pass = 18
 
-    assert mc_step(J, high_T, config, seed_all_T_fail) == None
+    assert mc_step(J, high_T, config, seed_all_T_fail) is None
 
     expected_pass_config = np.array(
         [[-1, 1, -1, -1], [-1, 1, -1, -1], [-1, 1, -1, 1], [-1, -1, 1, -1]]
@@ -120,8 +120,8 @@ def test_check_convergence():
     converged_x = np.exp(-1 * np.arange(10, 100))
     divergent_x = np.exp(np.arange(10, 100))
 
-    assert check_convergence(converged_x) == True
-    assert check_convergence(divergent_x) == None
+    assert check_convergence(converged_x) is True
+    assert check_convergence(divergent_x) is None
 
 
 def test_check_autocorrelation(desired_samples=5):

@@ -14,7 +14,7 @@ class VAE(nn.Module):
         verbose=False,
     ):
 
-        super(VAE, self).__init__()
+        super().__init__()
 
         self.n_hidden = n_components
 
@@ -68,7 +68,7 @@ class VAE(nn.Module):
                             'references': [],
                             'reconstructed': []
                         }
-                        
+
                     if step == 0:
                         train_log['epoch'].append(epoch)
                         train_log['error'].append(error)
@@ -77,7 +77,7 @@ class VAE(nn.Module):
                                 for example in range(self.n_log):
                                     references.append(train_data[example:example+1])
                                 train_log['references'] = references
-    
+
                             log = []
                             for example in range(self.n_log):
                                 log.append(decoded.data.numpy()[example:example+1])

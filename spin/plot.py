@@ -1,7 +1,7 @@
 import os
-import numpy as np
 
 import matplotlib.pyplot as plt
+import numpy as np
 import seaborn as sns
 
 sns.set(font_scale=0.9)
@@ -11,9 +11,8 @@ sns.set_context("paper", rc=paper_rc)
 
 
 def plot_ensemble(model):
-
-    """ Plot time series and marginal of
-    ensemble state, energy, and magnetization """
+    """Plot time series and marginal of
+    ensemble state, energy, and magnetization"""
 
     n_dim = model.configuration.ndim
     n_spin = model.configuration.size
@@ -60,7 +59,7 @@ def plot_ensemble(model):
 
 
 def plot_rbm(model):
-    """ Plot RBM output """
+    """Plot RBM output"""
 
     rbm = model.RBM.rbm
     n_v = model.RBM.n_visible
@@ -81,7 +80,7 @@ def plot_rbm(model):
 
 
 def plot_train(model, n_type="VAE"):
-    """ Plot error aafo epoch, conditioned on a set of hyperparameters `"""
+    """Plot error aafo epoch, conditioned on a set of hyperparameters"""
 
     f, ax = plt.subplots()
 
