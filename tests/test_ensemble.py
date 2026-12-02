@@ -105,3 +105,12 @@ def test_chain_energy():
     energy, target = model.energies.mean(), -np.tanh(1)
     print(f"1D E/N {energy:.8f} (target {target:.8f})")
     assert energy == pytest.approx(target, abs=0.05)
+
+
+def test_chain_heat_capacity():
+    # Infinite periodic chain: C/N = (J/T)^2 sech^2(J/T). At L = 64 and T = 1 the
+    # correlation length is about 4 sites, so finite-size corrections are negligible.
+    model = Model(geometry=(64,), T=1, seed=1731)
+    model.generate_ensemble(1000)
+    target = 1 / np.cosh(1) ** 2
+    assert model.heat_capacity() == pytest.approx(target, rel=0.1)

@@ -31,14 +31,14 @@ def measure_magnetization(configuration: np.ndarray) -> float:
 
 
 def measure_heat_capacity(
-    energy: float | np.ndarray, temperature: float, n_spin: int = 1
+    energy_per_spin: np.ndarray, temperature: float, n_spin: int
 ) -> float:
-    return (np.mean(energy**2) - np.mean(energy) ** 2) / (temperature**2 * n_spin)
+    """Heat capacity per spin, var(E) / (N T^2) = N var(E/N) / T^2."""
+    return n_spin * float(np.var(energy_per_spin)) / temperature**2
 
 
 def measure_magnetic_susceptibility(
-    magnetization: float | np.ndarray, temperature: float, n_spin: int = 1
+    magnetization_per_spin: np.ndarray, temperature: float, n_spin: int
 ) -> float:
-    return (np.mean(magnetization**2) - np.mean(magnetization) ** 2) / (
-        temperature * n_spin
-    )
+    """Susceptibility per spin from |M|/N, N var(|M|/N) / T."""
+    return n_spin * float(np.var(magnetization_per_spin)) / temperature

@@ -1,9 +1,11 @@
 import numpy as np
+import pytest
 
 from spin.operators import (
     adj_kernel,
     measure_energy,
     measure_heat_capacity,
+    measure_magnetic_susceptibility,
     measure_magnetization,
 )
 
@@ -61,13 +63,9 @@ def test_measure_magnetization():
 
 
 def test_measure_heat_capacity():
-    j = 1
-    t = 1
+    # A constant energy series has no fluctuations.
+    assert measure_heat_capacity(np.full(10, -2.0), 1, 16) == 0
 
-    u = uniform_config()
-    r = random_config()
-    u_energy = measure_energy(j, u)
-    r_energy = measure_energy(j, r)
     r_energies = np.array(
         [
             0.14228717,
@@ -82,15 +80,15 @@ def test_measure_heat_capacity():
             0.84795043,
         ]
     )
+    # One spin: var(E) / T^2.
+    expected = 0.11936753280322099
+    assert measure_heat_capacity(r_energies, 1, 1) == pytest.approx(expected)
+    # Per-spin energies from N spins: N var(E/N) / T^2.
+    assert measure_heat_capacity(r_energies, 2, 16) == pytest.approx(16 * expected / 4)
 
-    expected_u_heat_capacity = 0
-    queried_u_heat_capacity = measure_heat_capacity(u_energy, t, u.size)
-    assert queried_u_heat_capacity == expected_u_heat_capacity
 
-    expected_r_heat_capacity = 0
-    queried_r_heat_capacity = measure_heat_capacity(r_energy, t, r.size)
-    assert queried_r_heat_capacity == expected_r_heat_capacity
-
-    expected_r_heat_capacity = 0.11936753280322099
-    queried_r_heat_capacity = measure_heat_capacity(r_energies, t, 1)
-    assert abs(queried_r_heat_capacity - expected_r_heat_capacity) < 1e-6
+def test_measure_magnetic_susceptibility():
+    m = np.array([0.1, 0.3, 0.2, 0.4])
+    assert measure_magnetic_susceptibility(m, 2, 16) == pytest.approx(
+        16 * np.var(m) / 2
+    )

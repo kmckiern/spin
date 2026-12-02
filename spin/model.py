@@ -8,7 +8,11 @@ from spin.ensemble import run_mcmc
 from spin.networks.gan import GAN
 from spin.networks.rbm import RBM
 from spin.networks.vae import VAE
-from spin.operators import measure_magnetization
+from spin.operators import (
+    measure_heat_capacity,
+    measure_magnetic_susceptibility,
+    measure_magnetization,
+)
 
 
 class Model:
@@ -77,6 +81,18 @@ class Model:
         )
         self.configuration = self.ensemble[-1].copy()
         self.magnetization = np.array([measure_magnetization(s) for s in self.ensemble])
+
+    def heat_capacity(self) -> float:
+        """Heat capacity per spin estimated from the ensemble's energy fluctuations."""
+        self._require_ensemble()
+        return measure_heat_capacity(self.energies, self.T, self.ensemble[0].size)
+
+    def magnetic_susceptibility(self) -> float:
+        """Susceptibility per spin estimated from fluctuations of |M|/N."""
+        self._require_ensemble()
+        return measure_magnetic_susceptibility(
+            self.magnetization, self.T, self.ensemble[0].size
+        )
 
     def _require_ensemble(self) -> np.ndarray:
         if not hasattr(self, "ensemble"):
