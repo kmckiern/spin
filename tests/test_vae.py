@@ -1,12 +1,16 @@
+from pathlib import Path
+
 import numpy as np
 
 from spin.model import Model
 from spin.networks.network import Network
 from spin.networks.vae import VAE
 
+RESOURCES = Path(__file__).parent / "resources"
+
 
 def test_vae_init():
-    ensemble = np.load("resources/high_T_4x4_ensemble_5000.npy")
+    ensemble = np.load(RESOURCES / "high_T_4x4_ensemble_5000.npy")
     vae = Network(ensemble, VAE)
 
     assert vae.train.shape == (3000, 16)
@@ -15,7 +19,7 @@ def test_vae_init():
 
 
 def test_vae_fit():
-    ensemble = np.load("resources/high_T_4x4_ensemble_5000.npy")
+    ensemble = np.load(RESOURCES / "high_T_4x4_ensemble_5000.npy")
     vae = Network(ensemble, VAE)
     vae.fit()
 

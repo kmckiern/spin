@@ -1,11 +1,13 @@
 import copy
+from collections.abc import Sequence
+from typing import Literal, cast, overload
 
 import numpy as np
 
 from spin.operators import measure_energy
 
 
-def flip_spin(configuration, seed=None):
+def flip_spin(configuration: np.ndarray, seed: int | None = None) -> np.ndarray:
     """Flip random spin on lattice"""
 
     if seed is not None:
@@ -17,14 +19,15 @@ def flip_spin(configuration, seed=None):
         if isinstance(dimension, int):
             index = np.random.randint(dimension)
             flip_indices.append(index)
-    flip_indices = tuple(flip_indices)
 
     configuration = copy.copy(configuration)
-    configuration[flip_indices] *= -1
+    configuration[tuple(flip_indices)] *= -1
     return configuration
 
 
-def acceptance_criterion(energy_i, energy_f, T, seed=None):
+def acceptance_criterion(
+    energy_i: float, energy_f: float, T: float, seed: int | None = None
+) -> bool:
     """Gibbs acceptance"""
 
     if seed is not None:
@@ -34,9 +37,12 @@ def acceptance_criterion(energy_i, energy_f, T, seed=None):
     gibbs_criterion = np.exp(-1.0 * energy_difference / T)
     if (energy_difference < 0) or (np.random.rand() < gibbs_criterion):
         return True
+    return False
 
 
-def mc_step(J, T, configuration, seed=None):
+def mc_step(
+    J: float, T: float, configuration: np.ndarray, seed: int | None = None
+) -> tuple[np.ndarray, float] | None:
     """To take a step, flip a spin and check for acceptance"""
 
     if seed is not None:
@@ -52,25 +58,32 @@ def mc_step(J, T, configuration, seed=None):
         # accept according to acceptance criterion
         if acceptance_criterion(energy, energy_n, T, seed):
             return configuration_n, energy_n
-        else:
-            if seed is not None:
-                break
+        if seed is not None:
+            return None
 
 
-def check_convergence(energies, threshold=0.4):
+def check_convergence(
+    energies: Sequence[float] | np.ndarray, threshold: float = 0.4
+) -> bool:
     """Converged if standard error of the energy < threshold"""
 
     ste = np.std(energies) / (len(energies) ** 0.5)
     if ste < threshold:
         return True
+    return False
 
 
 def check_autocorrelation(
-    configurations, energies, desired_samples, threshold=0.05, min_lag=10
-):
+    configurations: list[np.ndarray] | tuple[np.ndarray, ...] | np.ndarray,
+    energies: Sequence[float] | np.ndarray,
+    desired_samples: int,
+    threshold: float = 0.05,
+    min_lag: int = 10,
+) -> np.intp | float:
     """Determine autocorrelation of time series"""
 
-    energies -= np.mean(energies)
+    # NumPy also coerces a sequence on the left of a scalar subtraction.
+    energies = energies - np.mean(energies)  # type: ignore[operator]
     n_samples = len(energies)
     for lag in np.arange(min_lag, n_samples, 2):
         ac = np.corrcoef(energies[: n_samples - lag], energies[lag:n_samples])[0, 1]
@@ -83,15 +96,39 @@ def check_autocorrelation(
     return np.inf
 
 
+@overload
 def run_mcmc(
-    J,
-    T,
-    configuration,
-    desired_samples=1,
-    min_step_multiplier=1,
-    autocorrelation_threshold=0.7,
-    seed=None,
-):
+    J: float,
+    T: float,
+    configuration: np.ndarray,
+    desired_samples: Literal[1] = 1,
+    min_step_multiplier: float = 1,
+    autocorrelation_threshold: float = 0.7,
+    seed: int | None = None,
+) -> np.ndarray: ...
+
+
+@overload
+def run_mcmc(
+    J: float,
+    T: float,
+    configuration: np.ndarray,
+    desired_samples: int,
+    min_step_multiplier: float = 1,
+    autocorrelation_threshold: float = 0.7,
+    seed: int | None = None,
+) -> np.ndarray | tuple[np.ndarray, np.ndarray]: ...
+
+
+def run_mcmc(
+    J: float,
+    T: float,
+    configuration: np.ndarray,
+    desired_samples: int = 1,
+    min_step_multiplier: float = 1,
+    autocorrelation_threshold: float = 0.7,
+    seed: int | None = None,
+) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
     """Generate samples until either:
     - convergence criterion is met (chain is `mixed`)
     - desired number of independent samples found
@@ -104,7 +141,8 @@ def run_mcmc(
     energies = []
 
     while True:
-        configuration, energy = mc_step(J, T, configuration, seed)
+        # A rejected seeded step keeps the original unpacking error.
+        configuration, energy = mc_step(J, T, configuration, seed)  # type: ignore[misc]
         configurations.append(configuration)
         energies.append(energy)
 
@@ -121,8 +159,9 @@ def run_mcmc(
                 )
 
                 if lag < np.inf:
-                    ensemble = np.array(configurations)[::lag][:desired_samples]
-                    energies = np.array(energies)[::lag][:desired_samples]
-                    return ensemble, energies
+                    stride = cast(np.intp, lag)
+                    ensemble = np.array(configurations)[::stride][:desired_samples]
+                    sampled_energies = np.array(energies)[::stride][:desired_samples]
+                    return ensemble, sampled_energies
 
             min_steps *= 2

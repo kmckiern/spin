@@ -61,8 +61,10 @@ def test_measure_heat_capacity():
     j = 1
     t = 1
 
-    u_energy = measure_energy(j, uniform_config())
-    r_energy = measure_energy(j, random_config())
+    u = uniform_config()
+    r = random_config()
+    u_energy = measure_energy(j, u)
+    r_energy = measure_energy(j, r)
     r_energies = np.array(
         [
             0.14228717,
@@ -79,11 +81,11 @@ def test_measure_heat_capacity():
     )
 
     expected_u_heat_capacity = 0
-    queried_u_heat_capacity = measure_heat_capacity(u_energy, t, u.size)  # noqa: F821
+    queried_u_heat_capacity = measure_heat_capacity(u_energy, t, u.size)
     assert queried_u_heat_capacity == expected_u_heat_capacity
 
     expected_r_heat_capacity = 0
-    queried_r_heat_capacity = measure_heat_capacity(r_energy, t, r.size)  # noqa: F821
+    queried_r_heat_capacity = measure_heat_capacity(r_energy, t, r.size)
     assert queried_r_heat_capacity == expected_r_heat_capacity
 
     expected_r_heat_capacity = 0.11936753280322099

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 
 from spin.ensemble import (
@@ -8,6 +10,8 @@ from spin.ensemble import (
     mc_step,
     run_mcmc,
 )
+
+RESOURCES = Path(__file__).parent / "resources"
 
 
 def uniform_config():
@@ -43,7 +47,7 @@ def test_acceptance_criterion_low_T(e_i=-4, low_T=1, seed=42):
     higher_energy = -3
 
     assert acceptance_criterion(e_i, lower_energy, low_T, seed) is True
-    assert acceptance_criterion(e_i, higher_energy, low_T, seed) is None
+    assert acceptance_criterion(e_i, higher_energy, low_T, seed) is False
 
 
 def test_acceptance_criterion_high_T(e_i=-4, high_T=3, seed=42):
@@ -121,12 +125,13 @@ def test_check_convergence():
     divergent_x = np.exp(np.arange(10, 100))
 
     assert check_convergence(converged_x) is True
-    assert check_convergence(divergent_x) is None
+    assert check_convergence(divergent_x) is False
 
 
 def test_check_autocorrelation(desired_samples=5):
-    ensemble = np.load("resources/high_T_4x4_ensemble_5000.npy")
-    energies = np.load("resources/high_T_4x4_energies_5000.npy")
+    ensemble = np.load(RESOURCES / "high_T_4x4_ensemble_5000.npy")
+    energies = np.load(RESOURCES / "high_T_4x4_energies_5000.npy")
+    original_energies = energies.copy()
 
     assert (
         check_autocorrelation(ensemble, energies, desired_samples, threshold=0.01) == 10
@@ -139,6 +144,8 @@ def test_check_autocorrelation(desired_samples=5):
         check_autocorrelation(ensemble, energies, desired_samples, threshold=0.000001)
         == np.inf
     )
+
+    np.testing.assert_array_equal(energies, original_energies)
 
 
 def test_run_mcmc_eq(J=1, T=3):
