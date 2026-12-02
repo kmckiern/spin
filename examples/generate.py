@@ -12,15 +12,14 @@ def gen_samples(j: float, temp: float, geo: tuple[int, ...], n_samples: int) -> 
     temperature = f"{temp:.2f}".replace(".", "p")
     geometry = "x".join(map(str, geo))
     directory = SAMPLES / f"{temperature}_{geometry}_{n_samples}"
-    filename = directory / "model.pkl"
+    filename = directory / "model.npz"
     if filename.exists():
         return
 
     model = Model(J=j, T=temp, geometry=geo, seed=2026)
     model.generate_ensemble(n_samples)
     model.generate_rbm()
-    directory.mkdir(parents=True, exist_ok=True)
-    model.save_model(filename)
+    model.save(filename)
     model.save_path = directory
     plot_ensemble(model)
     plot_rbm(model)

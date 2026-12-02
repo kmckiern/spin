@@ -27,6 +27,8 @@ On a lattice with $N$ spins, each Metropolis sweep attempts $N$ flips, drawing s
 
 ## Samples and tests
 
-Both committed ensembles use $J=1$, $T=3.16$ and seed **2026**. The 10×10 sample contains 100 configurations, a fitted RBM and two plots. The 40×40 sample contains 250 configurations. Run `python examples/load.py` to load the smaller one.
+`model.save()` writes the parameters and ensemble to `save_path/model.npz` (or a path you pass), and `Model.load(path)` reads it back. Files are plain NumPy archives, loaded with `allow_pickle=False`. Fitted networks are not saved; refit them after loading, which with a seed reproduces them exactly.
+
+Both committed ensembles use $J=1$, $T=3.16$ and seed **2026**, and regenerate exactly from it. The 10×10 sample has 100 configurations plus plots of the ensemble and of an RBM fitted to it. The 40×40 sample has 250 configurations. Run `python examples/load.py` to load the smaller one.
 
 To run the tests, install the test extras with `python -m pip install -e ".[test]"`, then run `MPLBACKEND=Agg python -m pytest -q` from the repository root.

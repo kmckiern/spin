@@ -59,21 +59,26 @@ def test_generate_passes_options_and_uses_whole_ensemble(ensemble):
     assert len(model.RBM.train_loss) == 2
 
 
-def test_model_networks_survive_reload(ensemble, tmp_path):
+def test_networks_refit_identically_after_reload(ensemble, tmp_path):
     model = Model(seed=39, save_path=tmp_path)
     model.ensemble = ensemble
+    model.magnetization = abs(ensemble.reshape(len(ensemble), -1).mean(axis=1))
+    model.energies = np.zeros(len(ensemble))
     model.generate_rbm()
     model.generate_vae()
     model.generate_gan()
-    model.save_model()
-    loaded = Model(model_file=tmp_path / "model.pkl")
-    for original, restored in (
+    loaded = Model.load(model.save())
+    assert loaded.RBM is loaded.VAE is loaded.GAN is None
+    loaded.generate_rbm()
+    loaded.generate_vae()
+    loaded.generate_gan()
+    for original, refit in (
         (model.RBM, loaded.RBM),
         (model.VAE, loaded.VAE),
         (model.GAN, loaded.GAN),
     ):
-        assert original is not None and restored is not None
-        np.testing.assert_array_equal(original.sample(4), restored.sample(4))
+        assert original is not None and refit is not None
+        np.testing.assert_array_equal(original.sample(4), refit.sample(4))
 
 
 def test_gradient_penalty_uses_per_sample_norm():

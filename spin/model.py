@@ -1,6 +1,6 @@
 import os
-import pickle
-from typing import Any
+from pathlib import Path
+from typing import Any, Self
 
 import numpy as np
 
@@ -28,7 +28,6 @@ class Model:
         geometry: tuple[int, ...] = (16,),
         configuration: np.ndarray | None = None,
         save_path: str | os.PathLike[str] = ".",
-        model_file: str | os.PathLike[str] | None = None,
         seed: int | None = None,
     ) -> None:
         self.seed = seed
@@ -44,9 +43,6 @@ class Model:
         self.RBM: RBM | None = None
         self.VAE: VAE | None = None
         self.GAN: GAN | None = None
-
-        if model_file is not None:
-            self.load_model(model_file)
 
     def random_configuration(self) -> None:
         """Distribute particles according to random configuration"""
@@ -111,23 +107,51 @@ class Model:
         """Fit a GAN to the whole ensemble; options go to the GAN constructor."""
         self.GAN = GAN(**{"seed": self.seed, **options}).fit(self._require_ensemble())
 
-    def save_model(self, name: str | os.PathLike[str] = "model.pkl") -> None:
-        if not os.path.exists(self.save_path):
-            os.makedirs(self.save_path)
+    def save(self, path: str | os.PathLike[str] | None = None) -> Path:
+        """Write parameters and the ensemble to a NumPy .npz file and return its path.
 
-        file_out = os.path.join(self.save_path, name)
-        if os.path.exists(file_out):
-            raise ValueError("model with this name already exists")
+        Defaults to ``save_path/model.npz``. Fitted networks are not saved; refit
+        them after loading, which with a seed reproduces them exactly.
+        """
+        self._require_ensemble()
+        file_out = (
+            Path(path) if path is not None else Path(self.save_path) / "model.npz"
+        )
+        if file_out.suffix != ".npz":
+            raise ValueError("model files use the .npz extension")
+        if file_out.exists():
+            raise FileExistsError(f"{file_out} already exists")
+        file_out.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(
+            file_out,
+            J=self.J,
+            T=self.T,
+            geometry=np.array(self.geometry),
+            seed=np.array([] if self.seed is None else [self.seed], dtype=np.int64),
+            ensemble=self.ensemble,
+            energies=self.energies,
+            magnetization=self.magnetization,
+        )
+        return file_out
 
-        with open(file_out, "wb") as f:
-            pickle.dump(self, f)
+    @classmethod
+    def load(cls, path: str | os.PathLike[str]) -> Self:
+        """Read a file written by ``save``; ``save_path`` becomes its directory.
 
-    def load_model(self, name: str | os.PathLike[str] = "model.pkl") -> None:
-        if not os.path.exists(name):
-            raise ValueError("model does not exist")
-
-        with open(name, "rb") as f:
-            obj = pickle.load(f)
-
-        for key in obj.__dict__:
-            setattr(self, key, obj.__dict__[key])
+        The random generator is re-seeded from the stored seed, so further
+        sampling does not continue the original chain's random stream.
+        """
+        with np.load(path, allow_pickle=False) as data:
+            seed = data["seed"]
+            model = cls(
+                J=float(data["J"]),
+                T=float(data["T"]),
+                geometry=tuple(int(n) for n in data["geometry"]),
+                save_path=Path(path).parent,
+                seed=int(seed[0]) if seed.size else None,
+            )
+            model.ensemble = data["ensemble"]
+            model.energies = data["energies"]
+            model.magnetization = data["magnetization"]
+        model.configuration = model.ensemble[-1].copy()
+        return model
