@@ -114,3 +114,10 @@ def test_chain_heat_capacity():
     model.generate_ensemble(1000)
     target = 1 / np.cosh(1) ** 2
     assert model.heat_capacity() == pytest.approx(target, rel=0.1)
+
+
+def test_odd_chain_energy_uses_sequential_sweeps():
+    # An odd length has no checkerboard, so this exercises the random-site sweep.
+    model = Model(geometry=(63,), T=1, seed=1732)
+    model.generate_ensemble(400)
+    assert model.energies.mean() == pytest.approx(-np.tanh(1), abs=0.05)

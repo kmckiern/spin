@@ -48,6 +48,42 @@ def mc_step(
         spins[site] *= -1
 
 
+def checkerboard_masks(shape: tuple[int, ...]) -> tuple[np.ndarray, np.ndarray]:
+    """The two sublattices whose sites share no nearest-neighbour bond.
+
+    With periodic boundaries this needs every lattice length to be even.
+    """
+    if any(length % 2 for length in shape):
+        raise ValueError("checkerboard updates need even lattice lengths")
+    parity = np.indices(shape).sum(axis=0) % 2 == 0
+    return parity, ~parity
+
+
+def checkerboard_sweep(
+    J: float, T: float, state: np.ndarray, rng: np.random.Generator
+) -> None:
+    """One Metropolis sweep in place: update each sublattice in turn.
+
+    Sites on one sublattice have all their neighbours on the other, so their
+    flips are independent given the other sublattice and can be proposed and
+    accepted simultaneously. Each sweep attempts every site exactly once.
+    """
+    for mask in checkerboard_masks(state.shape):
+        field = sum(
+            np.roll(state, shift, axis).astype(np.int64)
+            for axis in range(state.ndim)
+            for shift in (-1, 1)
+        )
+        delta = 2 * J * state * field
+        if T > 0:
+            accept = (delta <= 0) | (
+                rng.random(state.shape) < np.exp(-np.maximum(delta, 0) / T)
+            )
+        else:
+            accept = delta <= 0
+        state[mask & accept] *= -1
+
+
 def integrated_autocorrelation_time(values: np.ndarray) -> float:
     """Estimate 1 + 2 sum(rho) in sweeps using Geyer's initial positive sequence."""
     centered = values - values.mean()
@@ -95,9 +131,16 @@ def run_mcmc(
     state = np.array(configuration, dtype=np.int8, order="C", copy=True)
     spins = state.ravel()
 
-    def sweep() -> None:
-        for site in rng.integers(spins.size, size=spins.size).tolist():
-            mc_step(J, T, spins, site, neighbors, rng)
+    if all(length % 2 == 0 for length in state.shape):
+
+        def sweep() -> None:
+            checkerboard_sweep(J, T, state, rng)
+
+    else:
+
+        def sweep() -> None:
+            for site in rng.integers(spins.size, size=spins.size).tolist():
+                mc_step(J, T, spins, site, neighbors, rng)
 
     for _ in range(burn_in):
         sweep()
